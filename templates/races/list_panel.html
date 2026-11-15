@@ -16,11 +16,6 @@
                     {% if race.location %} | {{ race.location }}{% endif %}
                     {% if race.track %} | {{ race.track }}{% endif %}
                 </p>
-                {% if race.created_at %}
-                    <p class="muted">
-                        Created {{ race.created_at|date:"M d, Y" }}
-                    </p>
-                {% endif %}
                 {% if race.entry_locked %}
                     <p><strong>Entries Locked</strong></p>
                 {% endif %}
