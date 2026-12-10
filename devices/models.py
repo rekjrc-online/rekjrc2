@@ -33,7 +33,7 @@ class Device(BaseModel):
         related_name='claimed_devices')
 
     # Billing gate for outgoing webhooks. Staff-only (admin); default off.
-    webhook_enabled  = models.BooleanField(default=False, db_index=True)
+    webhook_enabled  = models.BooleanField(default=False, db_default=False, db_index=True)
     webhook_endpoint = models.ForeignKey(
         'WebhookEndpoint',
         on_delete=models.SET_NULL,
