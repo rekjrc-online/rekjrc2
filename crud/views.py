@@ -127,7 +127,7 @@ class CrudContextMixin:
             posts_qs = Post.objects.filter(
                 author_content_type=content_type,
                 author_object_id=obj.id,
-            ).order_by("created_at")
+            ).order_by("-created_at")
             paginator = Paginator(posts_qs, DETAIL_POSTS_PER_PAGE)
             first_page = paginator.get_page(1)
             ctx["object_posts"] = first_page
