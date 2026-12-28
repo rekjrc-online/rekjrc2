@@ -50,7 +50,10 @@ class LocationTrackAdd_(CrudAuthMixin, CrudContextMixin, CreateView):
     model_name = "Location Track"
 
     def form_valid(self, form):
-        location = get_object_or_404(Location, uuid=self.kwargs["uuid"])
+        # Owner-only, same as the event Add/Remove views: the button is hidden
+        # from non-owners, but the URL itself has to enforce it.
+        location = get_object_or_404(
+            Location, uuid=self.kwargs["uuid"], owner=self.request.user)
         form.instance.location = location
         return super().form_valid(form)
 
@@ -60,12 +63,14 @@ class LocationTrackAdd_(CrudAuthMixin, CrudContextMixin, CreateView):
 class LocationTrackRemove_(CrudAuthMixin, CrudContextMixin, DeleteView):
     model = LocationTrack
     template_name = "crud/confirm_delete.html"
-    slug_field = "uuid"
-    slug_url_kwarg = "uuid"
+    model_name = "Location Track"
 
     def get_object(self, queryset=None):
-        location = super().get_object(queryset)
-        return location.location_tracks.get(pk=self.kwargs["pk"])
+        # The uuid in the URL is the Location's; pk is the LocationTrack's.
+        location = get_object_or_404(
+            Location, uuid=self.kwargs["uuid"], owner=self.request.user)
+        return get_object_or_404(
+            LocationTrack, pk=self.kwargs["pk"], location=location)
 
     def get_success_url(self):
         return reverse("locations:advanced", kwargs={"uuid": self.kwargs["uuid"]})

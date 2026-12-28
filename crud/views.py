@@ -137,9 +137,11 @@ class CrudContextMixin:
         return ctx
 
     def form_valid(self, form):
-        instance = form.instance
-        model = instance.__class__
-        if any(f.name == "owner" for f in model._meta.fields):
+        # DeleteView submits a plain Form (not a ModelForm), so there's no
+        # instance to assign an owner to -- just let the delete proceed.
+        instance = getattr(form, "instance", None)
+        if instance is not None and any(
+                f.name == "owner" for f in instance._meta.fields):
             instance.owner = self.request.user
         return super().form_valid(form)
     
