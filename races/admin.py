@@ -1,4 +1,7 @@
+from django import forms
 from django.contrib import admin
+from django.core.exceptions import ValidationError
+from django.db.models import Q
 from .models import Race, RaceClass, RaceDriver, RaceJudgeDevice
 
 class RaceClassInline(admin.TabularInline):
@@ -35,7 +38,7 @@ class RaceAdmin(admin.ModelAdmin):
         "race_finished",
     )
     list_filter = ("race_type", "entry_locked", "race_finished", "event", "location", "track")
-    search_fields = ("display", "race_type")
+    search_fields = ("display_name", "race_type")
     ordering = ("-created_at",)
     inlines = [RaceClassInline, RaceDriverInline, RaceJudgeDeviceInline]
 
@@ -45,10 +48,38 @@ class RaceClassAdmin(admin.ModelAdmin):
     list_filter = ("race",)
     search_fields = ("name", "race__display_name")
 
+class RaceDriverAdminForm(forms.ModelForm):
+    """Limits the build/driver dropdowns to those owned by the entry's user."""
+    class Meta:
+        model = RaceDriver
+        fields = "__all__"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Absent when the admin renders the page read-only (view permission only).
+        if "user" not in self.fields:
+            return
+        # The submitted user if the form was posted, otherwise the saved one.
+        try:
+            user = self.fields["user"].clean(self["user"].value())
+        except ValidationError:
+            return  # no user picked yet (add page): leave the full lists
+        for name in ("build", "driver"):
+            if name not in self.fields:
+                continue
+            allowed = Q(owner=user)
+            # Keep an existing mismatched pick selectable, so saving some other
+            # field doesn't fail or blank it -- unless the user is being changed.
+            current_id = getattr(self.instance, f"{name}_id")
+            if current_id and self.instance.user_id == user.pk:
+                allowed |= Q(pk=current_id)
+            self.fields[name].queryset = self.fields[name].queryset.filter(allowed)
+
 @admin.register(RaceDriver)
 class RaceDriverAdmin(admin.ModelAdmin):
+    form = RaceDriverAdminForm
     list_display = ("race", "race_class", "driver", "build", "user", "transponder")
-    search_fields = ("driver", "build", "user__username")
+    search_fields = ("driver__display_name", "build__display_name", "user__username")
     list_filter = ("race", "race_class")
     ordering = ("race__created_at",)
 

@@ -1,5 +1,6 @@
 from django.test import TestCase
 from django.contrib.auth import get_user_model
+from django.urls import reverse
 from races.forms import RaceForm, RaceDriverForm
 from races.models import Race
 from events.models import Event
@@ -101,3 +102,80 @@ class RegisteredRacesResultsTests(TestCase):
         self.assertEqual(len(res[0]['runs']), 2)
         self.assertContains(resp, "Place: #2")
         self.assertNotContains(resp, "Their Driver")
+
+
+class RaceDriverAdminFormTests(TestCase):
+    def setUp(self):
+        from races.testing_factories import make_entry, make_race, make_user
+        self.admin_user = make_user()
+        self.admin_user.is_staff = self.admin_user.is_superuser = True
+        self.admin_user.save()
+        self.client.force_login(self.admin_user)
+        race = make_race(self.admin_user, "Crawler Comp")
+        self.entry = make_entry(race, "Mine")
+        self.other = make_entry(race, "Theirs")
+        self.url = reverse("admin:races_racedriver_change", args=[self.entry.pk])
+
+    def _choices(self, response, name):
+        return set(response.context["adminform"].form.fields[name].queryset)
+
+    def _post(self, **overrides):
+        data = {"race": self.entry.race_id, "user": self.entry.user_id,
+                "build": self.entry.build_id, "driver": self.entry.driver_id}
+        return self.client.post(self.url, {**data, **overrides})
+
+    def test_dropdowns_only_list_the_entrys_user(self):
+        response = self.client.get(self.url)
+        self.assertEqual(self._choices(response, "build"), {self.entry.build})
+        self.assertEqual(self._choices(response, "driver"), {self.entry.driver})
+        self.assertContains(response, "Mine car")
+        self.assertNotContains(response, "Theirs car")
+
+    def test_changing_user_relists_for_the_new_user(self):
+        response = self._post(user=self.other.user_id)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self._choices(response, "build"), {self.other.build})
+        self.assertEqual(self._choices(response, "driver"), {self.other.driver})
+
+    def test_existing_mismatched_build_still_saves(self):
+        self.entry.build = self.other.build
+        self.entry.save()
+        self.assertEqual(self._post(finish_position=2).status_code, 302)
+        self.entry.refresh_from_db()
+        self.assertEqual(self.entry.build, self.other.build)
+
+    def test_add_page_lists_everything_until_a_user_is_known(self):
+        response = self.client.get(reverse("admin:races_racedriver_add"))
+        self.assertEqual(self._choices(response, "build"), {self.entry.build, self.other.build})
+
+
+class RacesAdminSearchTests(TestCase):
+    def setUp(self):
+        from races.testing_factories import make_entry, make_race, make_user
+        admin_user = make_user()
+        admin_user.is_staff = admin_user.is_superuser = True
+        admin_user.save()
+        self.client.force_login(admin_user)
+        self.race = make_race(admin_user, "Crawler Comp")
+        make_race(admin_user, "Drag Race")
+        self.entry = make_entry(self.race, "Mine")
+        make_entry(self.race, "Theirs")
+
+    def _search(self, model, q):
+        response = self.client.get(reverse(f"admin:races_{model}_changelist"), {"q": q})
+        self.assertEqual(response.status_code, 200)
+        return list(response.context["cl"].queryset)
+
+    def test_race_driver_search(self):
+        # "Mine" is the driver, "Mine car" the build.
+        for q in ("Mine", "Mine car", self.entry.user.username):
+            with self.subTest(q=q):
+                self.assertEqual(self._search("racedriver", q), [self.entry])
+
+    def test_race_search(self):
+        self.assertEqual(self._search("race", "Crawler Comp race"), [self.race])
+
+    def test_other_race_admin_searches_load(self):
+        for model in ("raceclass", "racejudgedevice"):
+            with self.subTest(model=model):
+                self.assertEqual(self._search(model, "zzz"), [])
