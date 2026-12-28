@@ -11,15 +11,15 @@
             </td>
             <td valign="top">
                 <strong>{{ race }}</strong>
+                {% if race.race_finished %}
+                    <p><strong><font size="+1">Race Finished</font></strong></p>
+                {% endif %}
                 <p>
                     {% if race.location %} | {{ race.location }}{% endif %}
                     {% if race.track %} | {{ race.track }}{% endif %}
                 </p>
                 {% if race.entry_locked %}
                     <p><strong>Entries Locked</strong></p>
-                {% endif %}
-                {% if race.race_finished %}
-                    <p><strong>Race Finished</strong></p>
                 {% endif %}
                 {% for res in race.my_results %}
                     <p>

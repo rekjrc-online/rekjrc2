@@ -23,7 +23,8 @@ class StageError(Exception):
 @transaction.atomic
 def start_new_stage(race, device=None):
     """
-    Open the next stage and return its number. The race row is locked, and a
+    Post the current stage's leaderboard to the race feed, open the next stage
+    and return its number. The race row is locked, and a
     stage with no times yet can't be closed, so a double click, a re-sent
     payload or two operators pressing New Stage together can't skip a stage.
     """
@@ -38,6 +39,7 @@ def start_new_stage(race, device=None):
                current.stopwatch_runs.filter(stage_number=current.current_stage)):
         raise StageError(f"stage {current.current_stage} has no times yet")
 
+    services.post_stage_results(race, current.current_stage)
     number = current.current_stage + 1
     # update(), not save(): Race.save() also rewrites the QR code image.
     Race.objects.filter(pk=race.pk).update(current_stage=number)

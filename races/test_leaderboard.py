@@ -74,6 +74,50 @@ class StageTests(TestCase):
         self.assertIn("1. 20.50s | A", content)
         self.assertIn("2. 5.00s (1/2 stages) | B", content)
 
+    def test_new_stage_posts_results_of_the_stage_it_closes(self):
+        stopwatch.record_time(self.race, self.a, 12.0)
+        stopwatch.record_time(self.race, self.a, 10.0)
+        stopwatch.record_time(self.race, self.b, 11.0)
+        stages.start_new_stage(self.race)
+        stopwatch.record_time(self.race, self.b, 20.0)
+        stages.start_new_stage(self.race)
+        with self.assertRaises(stages.StageError):   # refused: no extra post
+            stages.start_new_stage(self.race)
+
+        posts = Post.objects.filter(author_object_id=self.race.id).order_by('id')
+        results = [p.content for p in posts if "Results" in p.content]
+        self.assertEqual(len(results), 2)
+        self.assertIn("Stage 1 Results", results[0])
+        self.assertIn("1. 10.00s | A", results[0])
+        self.assertIn("2. 11.00s | B", results[0])
+        self.assertIn("Stage 2 Results", results[1])
+        self.assertIn("1. 20.00s | B", results[1])   # this stage only, not the total
+        self.assertNotIn("| A", results[1])
+        self.assertIn("Stage 3 started", posts.last().content)   # results come first
+
+    def test_finish_posts_last_stage_before_totals(self):
+        stopwatch.record_time(self.race, self.a, 10.0)
+        stages.start_new_stage(self.race)
+        stopwatch.record_time(self.race, self.a, 20.0)
+        stopwatch.finish(self.race)
+        posts = Post.objects.filter(author_object_id=self.race.id).order_by('-id')
+        self.assertIn("1. 30.00s | A", posts[0].content)
+        self.assertIn("Stage 2 Results", posts[1].content)
+        self.assertIn("1. 20.00s | A", posts[1].content)
+
+    def test_finish_skips_stage_post_when_it_would_add_nothing(self):
+        # Only one stage: the finish post already is that stage's leaderboard.
+        stopwatch.record_time(self.race, self.a, 10.0)
+        stopwatch.finish(self.race)
+        posts = Post.objects.filter(content__contains="Results")
+        self.assertFalse(posts.exists())
+        # Last stage opened but never run.
+        race = make_race(self.owner, "Rally")
+        stopwatch.record_time(race, make_entry(race, "C"), 10.0)
+        stages.start_new_stage(race)
+        stopwatch.finish(race)
+        self.assertEqual(posts.all().count(), 1)   # stage 1's only
+
     def test_new_stage_button_is_owner_only(self):
         stopwatch.record_time(self.race, self.a, 10.0)
         url = reverse("races:new-stage", args=[self.race.uuid])

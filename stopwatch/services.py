@@ -10,7 +10,7 @@ total of their fastest run in each stage. Whoever has completed more stages
 ranks ahead, then lowest total wins.
 """
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from races.results import (
     Metric, class_suffix, entry_sections, finish_race, group_into_sections,
@@ -96,12 +96,32 @@ def sections(race):
         sort_key=lambda r: r.best.sort_key if r.best else None)
 
 
+def post_stage_results(race, stage_number):
+    """
+    Post the per-class standings of one stage on its own: each driver's
+    fastest run in that stage. finish() posts the totals across stages.
+    """
+    metric = replace(METRIC, is_valid=lambda run: (
+        METRIC.is_valid(run) and run.stage_number == stage_number))
+    standings = standings_text(
+        race, entry_sections(race, metric),
+        display=lambda row: f"{row.best.elapsed_time:.2f}s")
+    post_to_race(race, f"{race} - Stage {stage_number} Results\r\n\r\n{standings}")
+
+
 def finish(race):
     """
     Post per-class standings and close the race. Unlike the other run-based
     types, a Stopwatch/Rally race may be finished with no times at all --
     see the note in views.Finish_.
+
+    A race with stages first gets its last stage's results, as every earlier
+    stage did when the next one started (skipped if that stage has no times).
     """
+    if race.current_stage > 1 and any(
+            METRIC.is_valid(run)
+            for run in race.stopwatch_runs.filter(stage_number=race.current_stage)):
+        post_stage_results(race, race.current_stage)
     secs = sections(race)
     if has_ranked_entries(secs):
         text = standings_text(race, secs, display=lambda row: (
