@@ -140,7 +140,8 @@ class Command(BaseCommand):
         race.entry_locked = False
         race.race_finished = False
         race.is_active = True
-        race.save(update_fields=["entry_locked", "race_finished", "is_active"])
+        race.current_stage = 1
+        race.save(update_fields=["entry_locked", "race_finished", "is_active", "current_stage"])
 
         # --- report ---
         self.stdout.write("")

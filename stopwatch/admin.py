@@ -3,7 +3,7 @@ from .models import StopwatchRun
 
 @admin.register(StopwatchRun)
 class StopwatchRunAdmin(admin.ModelAdmin):
-    list_display = ("race", "racedriver", "elapsed_time_display")
+    list_display = ("race", "racedriver", "stage_number", "elapsed_time_display")
     search_fields = ("race__display_name", "racedriver__driver_name", "racedriver__model_name")
     list_filter = ("race",)
     ordering = ("race__created_at",)

@@ -62,7 +62,8 @@ class CrudContextMixin:
         "created_at",
         "updated_at",
         "entry_locked",
-        "race_finished", ]
+        "race_finished",
+        "current_stage", ]
 
     bottom_fields = [
         'is_active',

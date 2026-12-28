@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block content %}
+<!-- races/leaderboard.html
+     Context: race, is_owner, board (races.leaderboard.Board) -->
+
+<div class="panel">
+  <center>
+    <h3>{{ race }}</h3>
+    <h4>
+      Leaderboard{% if race.supports_stages %} - Stage {{ race.current_stage }}{% endif %}
+      {% if race.race_finished %}<br />-Race is Finished-{% endif %}
+    </h4>
+  </center>
+
+  {% for section in board.sections %}
+    {% if section.race_class or board.sections|length > 1 %}
+      <h4 style="margin: 1rem 0 0.25rem 0;">{{ section.title|default:"No class" }}</h4>
+    {% endif %}
+    <div style="overflow-x:auto;">
+      <table style="width:100%; text-align:center;" cellpadding="2" cellspacing="2">
+        <tr>
+          <th>#</th>
+          <th>Driver</th>
+          <th>Model</th>
+          {% for n in board.stages %}<th>S{{ n }}</th>{% endfor %}
+          <th>{{ board.result_label }}</th>
+        </tr>
+        {% for row in section.rows %}
+          <tr>
+            <td>{{ row.position|default:"--" }}</td>
+            <td>{{ row.racedriver.driver|default:"--" }}</td>
+            <td>{{ row.racedriver.build|default:"--" }}</td>
+            {% if board.stages %}
+              {% for time in row.stage_displays %}<td>{{ time|default:"--" }}</td>{% endfor %}
+            {% endif %}
+            <td><strong>{{ row.best_display|default:"--" }}</strong></td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="{{ board.stages|length|add:4 }}">No drivers signed up yet.</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+  {% endfor %}
+
+  <br />
+  <center>
+    <a href="{% url 'races:leaderboard' race.uuid %}" class="button">Refresh</a> |
+    <a href="{% url 'races:detail' race.uuid %}" class="button">Back to Race</a>
+  </center>
+
+  {% if is_owner and not race.race_finished %}
+    <hr />
+    <form method="post" action="{% url 'races:finish' race.uuid %}"
+          onsubmit="return confirm('End this race? No more results will be accepted.');">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-primary">End Race</button>
+    </form>
+  {% endif %}
+</div>
+
+<div class="panel">
+  <h4>Race Log</h4>
+  {% for line in board.log %}
+    <div>
+      {% if line.when %}<small class="muted"><time datetime="{{ line.when|date:'c' }}">{{ line.when|date:"M d, Y H:i:s" }} UTC</time></small>{% endif %}
+      {{ line.text }}
+    </div>
+  {% empty %}
+    <p class="muted">No results yet.</p>
+  {% endfor %}
+</div>
+
+<script>
+// Log times are rendered in UTC; show them in the viewer's own timezone.
+document.querySelectorAll("time[datetime]").forEach(function (el) {
+  var d = new Date(el.getAttribute("datetime"));
+  if (!isNaN(d)) el.textContent = d.toLocaleString();
+});
+</script>
+{% endblock %}

@@ -6,8 +6,23 @@
 <div class="panel">
 <center>
 <h3>{{ race }}</h3>
+{% if race.supports_stages %}<h4>Stage {{ race.current_stage }}</h4>{% endif %}
+<a href="{% url 'races:leaderboard' race.uuid %}" class="button">Leaderboard</a>
 </center>
-{% include "races/_entry_sections.html" with action_template="races/_stopwatch_action.html" result_label="Best Time" %}
+{% if race.current_stage > 1 %}
+    {% include "races/_entry_sections.html" with action_template="races/_stopwatch_action.html" result_label="Total Time" %}
+{% else %}
+    {% include "races/_entry_sections.html" with action_template="races/_stopwatch_action.html" result_label="Best Time" %}
+{% endif %}
+
+{% if race.supports_stages and not race.race_finished and race.owner == request.user %}
+    <br />
+    <form method="post" action="{% url 'races:new-stage' uuid=race.uuid %}"
+          onsubmit="return confirm('Close stage {{ race.current_stage }} and start the next stage for everyone?');">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-primary">New Stage</button>
+    </form>
+{% endif %}
 
 {% if not race.race_finished %}
     <br />

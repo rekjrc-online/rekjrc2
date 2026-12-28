@@ -11,6 +11,7 @@ from builds.models import Build
 from crud.views import CrudContextMixin, CrudAuthMixin, PublicDetailMixin
 from drivers.models import Driver
 from races.models import Race
+from . import leaderboard, stages
 from .forms import RaceForm, RaceJudgeDeviceForm
 from .models import Race, RaceClass, RaceDriver, RaceJudgeDevice
 
@@ -46,22 +47,8 @@ class Start_(View):
 
 def _sections_for(race_type):
     """The run-based race type's sections(race) function, or None."""
-    # Imported lazily: these service modules import races.results, which
-    # imports races.models -- keep races.views free of import-order surprises.
-    match race_type:
-        case "Stopwatch Race" | "Rally":
-            from stopwatch.services import sections
-        case "Top Speed":
-            from topspeed.services import sections
-        case "Long Jump":
-            from longjump.services import sections
-        case "Crawler Comp":
-            from crawler.services import sections
-        case "Judged Event":
-            from judged.services import sections
-        case _:
-            return None
-    return sections
+    service = leaderboard.service_for(race_type)
+    return service.sections if service is not None else None
 
 
 def _is_mine(racedriver, user):
@@ -247,6 +234,52 @@ class Lock_(LoginRequiredMixin, View):
             race.entry_locked=True
         race.save()
         return redirect("races:detail", uuid=uuid)
+
+
+class Leaderboard_(PublicDetailMixin, DetailView):
+    """
+    Standings plus a raw result log, worked out from the recorded results on
+    every page load. Same visibility as the race's detail page. Once the race
+    is finished nothing can add results, so the page is final.
+    """
+    model = Race
+    template_name = "races/leaderboard.html"
+    context_object_name = "race"
+    slug_field = "uuid"
+    slug_url_kwarg = "uuid"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['board'] = leaderboard.build(self.object)
+        context['is_owner'] = self.object.owner_id == self.request.user.id
+        return context
+
+
+class NewStage_(LoginRequiredMixin, View):
+    """Owner only: close the current stage and open the next for everyone."""
+    def post(self, request, uuid):
+        race = get_object_or_404(Race, uuid=uuid, owner=request.user)
+        try:
+            number = stages.start_new_stage(race)
+        except stages.StageError as e:
+            messages.error(request, f"New stage not started: {e}.")
+        else:
+            messages.success(request, f"Stage {number} started.")
+        return redirect("races:start", uuid=uuid)
+
+
+class Finish_(LoginRequiredMixin, View):
+    """
+    Owner only: end the race whatever state it's in. A race that can be
+    finished normally goes through its own type's Finish (which posts the
+    results); one that can't -- no results yet, a bracket left incomplete, a
+    type with no Finish of its own -- is simply closed as it stands.
+    """
+    def post(self, request, uuid):
+        race = get_object_or_404(Race, uuid=uuid, owner=request.user)
+        if not race.race_finished:
+            leaderboard.end_race(race, request)
+        return redirect("races:leaderboard", uuid=uuid)
 
 
 class JudgeDeviceAdd_(LoginRequiredMixin, View):

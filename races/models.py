@@ -75,6 +75,18 @@ class Race(BaseModel, Ownable):
         help_text='Single device used for the whole race (e.g. radar gun for Top Speed)')
     entry_locked = models.BooleanField(default=False)
     race_finished = models.BooleanField(default=False)
+    # The stage being run right now. Everyone runs stage 1, then the owner (or
+    # a Universal) starts stage 2 for everyone, and so on -- see
+    # races/stages.py. Always 1 for race types without stages.
+    current_stage = models.PositiveSmallIntegerField(default=1, editable=False)
+
+    # Race types that can have stages. Adding one here also needs a
+    # stage_number on that type's run model (see StopwatchRun).
+    STAGE_RACE_TYPES = ('Rally',)
+
+    @property
+    def supports_stages(self):
+        return self.race_type in self.STAGE_RACE_TYPES
 
     def __str__(self):
         return self.display_name

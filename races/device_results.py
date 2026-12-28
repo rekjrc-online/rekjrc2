@@ -62,12 +62,14 @@ class Rejected(Exception):
 # Mirrors eventRaceTypes in Go/racedrivers.go (the list the device's driver
 # roster was served from). KEEP THE TWO IN SYNC. Only tags with a handler
 # below are listed; Go's laprace/lapcounter/drag entries have none yet.
+# "newstage" is a command rather than an event, so Go has no entry for it.
 TAG_RACE_TYPES = {
     "topspeed":  {"Top Speed"},
     "trapspeed": {"Top Speed"},
     "longjump":  {"Long Jump"},
     "stopwatch": {"Stopwatch Race"},
     "rally":     {"Rally"},
+    "newstage":  {"Rally"},
     "judged":    {"Judged Event"},
     "crawler":   {"Crawler Comp"},
 }
@@ -119,6 +121,17 @@ def _stopwatch(payload, rd, race):
     services.record_time(race, rd, parse_seconds(payload.value), device=payload.device)
 
 
+def _newstage(payload, rd, race):
+    # Not a result: the operator pressed New Stage on a Universal. The entry
+    # only identifies the race. Payloads are processed in order, so every
+    # time sent before this one is already in the old stage.
+    from . import stages
+    try:
+        stages.start_new_stage(race, device=payload.device)
+    except stages.StageError as e:
+        raise Rejected(str(e))
+
+
 def _longjump(payload, rd, race):
     from longjump import services
     parts = (payload.value or "").split()
@@ -165,6 +178,7 @@ HANDLERS = {
     "longjump":  _longjump,
     "stopwatch": _stopwatch,
     "rally":     _stopwatch,   # Rally races use the stopwatch app
+    "newstage":  _newstage,
     "judged":    _judged,
     "crawler":   _crawler,
 }
