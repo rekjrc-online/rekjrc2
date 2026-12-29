@@ -1,5 +1,6 @@
 from pathlib import Path
 import os
+import sys
 import environ
 
 # ------------------------------
@@ -237,6 +238,11 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
+
+# Tests only: the default password hasher is deliberately slow, and nearly every
+# test creates users. Never applies outside `manage.py test`.
+if len(sys.argv) > 1 and sys.argv[1] == 'test':
+    PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']
 
 # ------------------------------
 # Internationalization
