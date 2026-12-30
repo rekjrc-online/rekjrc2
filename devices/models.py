@@ -115,6 +115,11 @@ class DevicePayload(models.Model):
     processed_at    = models.DateTimeField(null=True, blank=True)
     error           = models.TextField(blank=True)
     retry_count     = models.PositiveSmallIntegerField(default=0)
+    # Set by Go's /ingest/batch/ (Go/batch.go dedupKeyFor) so a resent batch
+    # can't store a result twice. NULL everywhere else.
+    dedup_key       = models.CharField(
+                          max_length=32, null=True, blank=True,
+                          unique=True, editable=False)
 
     class Meta:
         ordering = ['created_at']
